@@ -1,0 +1,137 @@
+VÉLEMÉNY A HARMONIA PROJEKTRŐL
+===============================
+
+Átnézési módszer
+----------------
+A letöltött harmonia.tar.gz archívumot statikusan átnéztem: README.md, run.sh,
+harmony.apl, rules.pl, tests/test.sh, tests/verify.py, a bemeneti mintákat és a
+mellékelt riportokat. A projekt kódját nem futtattam. A bash és a Python
+szintaktikai ellenőrzése lefutott; GNU APL és SWI-Prolog nem volt elérhető a
+környezetben, ezért a teljes tesztkészletet nem tudtam lefuttatni. A mellékelt
+WAV- és MIDI-fájlokat függetlenül, binárisan megvizsgáltam.
+
+Rövid összefoglaló
+------------------
+A projekt ambiciózus és több szempontból jól megépített: világos rétegfelosztás,
+gépiesen ellenőrizhető markerprotokoll, valódi szabályelemzés, dinamikus
+programozású harmonizálás, WAV- és MIDI-kimenet, valamint kiterjedt dokumentáció.
+Különösen jó, hogy a munkakönyvtár-törlés korábbi veszélyes viselkedését később
+védelmi logika követi, és hogy a tesztek nem kizárólag kilépési kódokat néznek.
+
+Ugyanakkor a véleményem szerint még nem tekinthető kész, általánosan megbízható
+eszköznek. A bemeneti validáció engedékeny, a „független” verifikátor nem pontosan
+ugyanazt a keresési teret modellezi, mint a Prolog, és a hangkeverés nem garantál
+kivezérlési tartalékot. Ezeket érdemes javítani a további funkcióbővítés előtt.
+
+Erősségek
+---------
+1. Jó architekturális elkülönítés: a bash a keret és a fájlformátumok, az APL a
+   numerikus/szintézis réteg, a Prolog a szabályok és a keresés rétege.
+2. A DP-állapot (akkord, V2, V3) és a mozgásalapú költség logikus; a kadencia
+   előszűrése és az átmeneti szabályok deklaratív megfogalmazása érthető.
+3. A harmonize -> --score -> analyze körbefutás jó integrációs ötlet.
+4. A WAV/MIDI ellenőrzések közül a fejlécmezők, a mintaszám, a tempó-metaesemény
+   és a note-on/note-off párosítás hasznosak.
+5. A chunkolt szintézis és a munkakönyvtár védelme olyan konkrét problémákra
+   reagál, amelyek valós üzemeltetési kockázatot jelentettek.
+
+Fontosabb észrevételek
+----------------------
+1. KÖZEPES: a bemeneti parser nem elég szigorú, és a #MODE felismerése eltér a
+   parser viselkedésétől.
+   - run.sh:218-219: az üres hangnév szünetként (`return -1`) szerepel, így a
+     `;1` alak is elfogadható lenne szünetként ahelyett, hogy hibát adna.
+   - run.sh:239-247: a sor csak akkor hibás, ha kevesebb mint két `;`-mező van;
+     a további mezők csendben elvesznek. A hossz `f[2]+0` awk-konverziója miatt
+     a numerikus előtaggal kezdődő érték is elfogadható lehet (például `1abc`).
+   - run.sh:115-117 csak a sor elején álló `^#MODE`-ot ismeri fel, míg a parser a
+     230. sorban levágja a vezérlő szóközöket, és a 232. sorban már eldobja a
+     #MODE sort. Egy behúzott #MODE ezért csendben C-dúr maradhat.
+   - run.sh:293-304 a harmonize mód kizárólag az 1. szólamot olvassa; több
+     szólamú bemenetet nem utasít el, hanem a többet figyelmen kívül hagyja.
+   - A kizárólag szüneteket tartalmazó bemenet sem kap egyértelmű validációs
+     hibát: a parser az eseményeket számolja, nem a megszólaló hangokat.
+   Javaslat: pontos mező- és számformátum-ellenőrzés, üres hangnév elutasítása,
+   egységesített #MODE-felismerés, harmonize módban egy szólam követelménye,
+   valamint legalább egy megszólaló hang kötelezővé tétele.
+
+2. KÖZEPES: a tests/verify.py állítása a független optimáltsági bizonyításról
+   nem teljesen megalapozott, mert a modellje eltér a rules.pl keresésétől.
+   - A rules.pl:523-555 `voicings_for`/`recognized_id` logikája megköveteli, hogy
+     a generált szólamszerkezetet az akkordfelismerő is az adott akkordnak
+     azonosítsa.
+   - A tests/verify.py:204-230 `voicings()` viszont csak a hangmagasság-tartományokat
+     és az akkordhangokat ellenőrzi, a `recognized_id` megfelelőjét nem hívja.
+     Így a Python DP és a brute force olyan állapotokat is vizsgálhat, amelyeket a
+     valódi rendszer elvet. Ez gyengíti az „független optimum” állítást.
+   - A tests/verify.py:198 csak két vagy több pozíciónál ellenőrzi a zárókadenciát,
+     míg a rules.pl rövid bemenetnél is szabálysértést ad. Ez további eltérés.
+   Javaslat: a verifikátorban pontosan modellezni a felismerési és kadencia-
+   logikát, majd véletlenszerű, kicsi bemeneteken összevetni a két motort. A
+   függetlenség megőrizhető, de a modelleknek ekvivalenseknek kell lenniük.
+
+3. KÖZEPES: a szintézis keverése elméletileg klipelhet, holott a README a
+   „nincs kivágás” állítást teszi.
+   - harmony.apl:216-218: `MIX←0.3×V1+V2+V3`, majd kemény határolás 16 bites
+     tartományra. A három együttes maximális amplitúdója 2,3, nem 1,0.
+   - A megengedett szólamszerkezetben lehetnek azonos belső hangok; ilyen
+     unison/azonos fázisú esetben a kevert jel könnyen 1,0 fölé mehet.
+   - A mellékelt WAV-fájlokban nem találtam teljes skálájú mintát (a csúcsok
+     nagyjából 27132–29490 voltak), tehát a meglévő példákban nem látszik klippelt
+     minta; az általános garancia viszont nem igaz.
+   Javaslat: normálni a keverést a súlyok összegével vagy elegendő kivezérlési
+   tartalékkal,
+   és külön tesztelni az azonos belső hangokat tartalmazó eseteket.
+
+4. ALACSONYABB PRIORITÁS: a bináris kimenet awk-függősége korlátozza a
+   hordozhatóságot.
+   - run.sh:521-534 és 555-580 a WAV/MIDI bájtjait `awk printf "%c"` segítségével
+     írja, beleértve a NUL és a 127 feletti bájtokat is. Ez implementációfüggő
+     viselkedés; a README is említi a gawk kockázatát.
+   Javaslat: rögzíteni és tesztelni a támogatott awk-t, vagy a bináris írást
+   hordozhatóbb eszközre (például Python `struct`/`wave`) cserélni.
+
+5. ZENEI TERMÉKOLDALI MEGJEGYZÉS: a „pontos optimum” csak a deklarált költség
+   szerinti optimum. A költség kizárólag a 2. és 3. szólam mozgását minimalizálja,
+   ezért hiányos tercű akkordokat, gyakori megfordításokat és zeneileg vékony
+   kíséretet is elfogadhat. A README ezt részben el is ismeri. Ha a cél gazdag,
+   természetes harmonizáció, a költségfüggvényt akkordteljességgel, basszus-
+   vezetéssel és akkordváltási szempontokkal is érdemes bővíteni.
+
+6. KARBANTARTÁS ÉS KIADHATÓSÁG:
+   - A README 563 sora nagyrészt fejlesztési napló és más modellek kritikáinak
+     összefoglalása; a javításszámok és a tesztszakaszok sorrendje sem következetes
+     (tests/test.sh: 22, 21, 20, 23). Ez nehezíti a tényleges szabályok és a
+     korlátok megértését.
+   - Nincs LICENSE, CI-konfiguráció vagy reprodukálható telepítési leírás a
+     archívumban. A függőségi verziók dokumentálása jó, de telepítő/CI nélkül a
+     referencia-eredmények nehezen ellenőrizhetők.
+   - A kiszámítható `/tmp/harm_$$` és `/tmp/harm_test_$$` mappák helyett érdemes
+     `mktemp -d` alapú, tulajdonos- és szimlinkellenőrzéssel létrehozott mappát
+     használni.
+
+Ellenőrzött kimenetek
+---------------------
+- A három mellékelt MIDI-fájl (twinkle.mid, tavaszi.mid, frac.mid) fejléc és track-
+  hossz szempontjából rendben volt; a note-on/note-off események párosak, a tempó-
+  metaesemény 600000 µs/negyed (100 BPM), és van end-of-track esemény.
+- A mellékelt WAV-fájlok RIFF/PCM szerkezete és mintaszáma konzisztens volt a
+  fájlinformációkkal; teljes skálájú mintát egyikben sem találtam.
+- `bash -n run.sh`, `bash -n tests/test.sh` és a Python szintaktikai fordítás
+  sikeres volt. A tényleges APL/Prolog futást és a zenei minőséget ez nem bizonyítja.
+
+Javasolt javítási sorrend
+-------------------------
+1. Szigorú bemeneti validáció és egységes #MODE- és szólamszám-kezelés.
+2. A verify.py és a Prolog keresési modelljének ekvivalenssé tétele, majd
+   kiterjesztett keresztellenőrzés.
+3. A keverés normálása és klipelési regressziós teszt.
+4. A bináris írás hordozhatóságának rendezése, majd a README és a tesztszerkezet
+   karbantartása.
+
+Végső ítélet
+------------
+Jó alapú, ötletes és sok munka van benne, különösen a rétegközi protokoll és a
+DP-keresés területén. A következő lépés nem feltétlenül új zenei funkció, hanem a
+validáció, a tesztmodell-ekvivalencia és a kimeneti biztonság megerősítése. Ezek
+után a projekt jóval megbízhatóbb és könnyebben karbantartható lenne.
