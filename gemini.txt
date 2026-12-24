@@ -1,1 +1,11 @@
 
+D=$(mktemp -d)
+git clone --depth 1 --branch main https://github.com/htchboy-beep/code-review.git "$D/dst"
+cp ~/sync_file.sh "$D/dst/sync_file.sh"
+cd "$D/dst"
+git config user.name "htchboy-beep"
+git config user.email "htchboy-beep@users.noreply.github.com"
+git add sync_file.sh
+git commit -m "Add sync_file.sh"
+git push origin main
+rm -rf "$D"
